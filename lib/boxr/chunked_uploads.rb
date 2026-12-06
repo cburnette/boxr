@@ -61,10 +61,20 @@ module Boxr
       range = "bytes #{content_range.min}-#{content_range.max}/#{io.size}"
 
       uri = "#{UPLOAD_URI}/files/upload_sessions/#{session_id}"
-      part_info, = put(
-        uri, body, process_body: false, digest: digest, content_type: 'application/octet-stream',
-                   content_range: range, success_codes: [200, 201, 202]
-      )
+      token = @access_token
+      begin
+        part_info, = put(
+          uri, body, process_body: false, digest: digest, content_type: 'application/octet-stream',
+                     content_range: range, success_codes: [200, 201, 202]
+        )
+      rescue HTTPClient::KeepAliveDisconnected
+        # Box rejects an expired token mid-body and closes the connection, so no 401 reaches us
+        chunked_upload_get_session(session_id)
+        raise if @access_token == token
+
+        token = @access_token
+        retry
+      end
       part_info.part
     end
 

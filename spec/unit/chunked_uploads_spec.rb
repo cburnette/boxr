@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'parallel'
 
 describe Boxr::Client do
   let(:client) { described_class.new }
@@ -504,6 +505,20 @@ describe Boxr::Client do
             end.to raise_error(Boxr::BoxrError, /parallel chunked uploads requires gem 'parallel'/)
           end
         end
+      end
+    end
+
+    describe '#threaded_chunked_upload_part_from_io' do
+      before do
+        allow(client).to receive(:put) do |_uri, body, content_range:, **|
+          [BoxrMash.new(part: "#{content_range} #{body}"), mock_response]
+        end
+      end
+
+      it 'uploads each part from an IO without a path' do
+        parts = client.send(:threaded_chunked_upload_part_from_io, StringIO.new('abcdefghij'),
+                            'session_123', [0..3, 4..7, 8..9], 2)
+        expect(parts).to eq(['bytes 0-3/10 abcd', 'bytes 4-7/10 efgh', 'bytes 8-9/10 ij'])
       end
     end
 

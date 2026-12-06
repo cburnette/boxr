@@ -50,32 +50,12 @@ module Boxr
       end
     end
 
-    def chunked_upload_part_from_io(io, session_id, content_range) # rubocop:disable Metrics
-      session_id = ensure_path_segment(session_id)
+    def chunked_upload_part_from_io(io, session_id, content_range)
       io.pos = content_range.min
-      part_size = content_range.max - content_range.min + 1
-      body = io.read(part_size)
+      body = io.read(content_range.size)
       io.rewind
 
-      digest = "sha=#{Digest::SHA1.base64digest(body)}"
-      range = "bytes #{content_range.min}-#{content_range.max}/#{io.size}"
-
-      uri = "#{UPLOAD_URI}/files/upload_sessions/#{session_id}"
-      token = @access_token
-      begin
-        part_info, = put(
-          uri, body, process_body: false, digest: digest, content_type: 'application/octet-stream',
-                     content_range: range, success_codes: [200, 201, 202]
-        )
-      rescue HTTPClient::KeepAliveDisconnected
-        # An expired token's 401 is lost if the connection closes mid-body, so ask again without one
-        chunked_upload_get_session(session_id)
-        raise if @access_token == token
-
-        token = @access_token
-        retry
-      end
-      part_info.part
+      upload_chunked_part(body, session_id, content_range, io.size)
     end
 
     def chunked_upload_list_parts(session_id, limit: nil, offset: nil)
@@ -219,17 +199,49 @@ module Boxr
       chunked_upload_abort_session(session.id) if commit_info.nil? && session
     end
 
-    def threaded_chunked_upload_part_from_io(io, session_id, content_ranges, n_threads)
+    def threaded_chunked_upload_part_from_io(io, session_id, content_ranges, n_threads) # rubocop:disable Metrics
       unless gem_parallel_available?
         msg = "parallel chunked uploads requires gem 'parallel'"
         raise BoxrError.new(boxr_message: msg)
       end
 
+      lock = Mutex.new
       Parallel.map(content_ranges, in_threads: n_threads) do |content_range|
-        File.open(io.path) do |io_dup|
-          chunked_upload_part_from_io(io_dup, session_id, content_range)
+        if io.respond_to?(:path) && io.path
+          File.open(io.path) do |io_dup|
+            chunked_upload_part_from_io(io_dup, session_id, content_range)
+          end
+        else
+          body = lock.synchronize do
+            io.pos = content_range.min
+            io.read(content_range.size)
+          end
+          upload_chunked_part(body, session_id, content_range, io.size)
         end
       end
+    end
+
+    def upload_chunked_part(body, session_id, content_range, file_size) # rubocop:disable Metrics
+      session_id = ensure_path_segment(session_id)
+      digest = "sha=#{Digest::SHA1.base64digest(body)}"
+      range = "bytes #{content_range.min}-#{content_range.max}/#{file_size}"
+
+      uri = "#{UPLOAD_URI}/files/upload_sessions/#{session_id}"
+      token = @access_token
+      begin
+        part_info, = put(
+          uri, body, process_body: false, digest: digest, content_type: 'application/octet-stream',
+                     content_range: range, success_codes: [200, 201, 202]
+        )
+      rescue HTTPClient::KeepAliveDisconnected
+        # An expired token's 401 is lost if the connection closes mid-body, so ask again without one
+        chunked_upload_get_session(session_id)
+        raise if @access_token == token
+
+        token = @access_token
+        retry
+      end
+      part_info.part
     end
 
     def calculate_chunked_upload_digest(io)

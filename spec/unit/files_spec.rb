@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'tempfile'
 
 describe Boxr::Client do
   let(:client) { described_class.new }
@@ -15,11 +16,21 @@ describe Boxr::Client do
   end
 
   let(:file_path) { '/tmp/test.txt' }
-  let(:file_io) { instance_double(File, read: 'content', rewind: nil, size: 1024) }
+  let(:file_io) { StringIO.new('content') }
+  let(:latin1_bytes) { "caf\xE9\n".b }
 
   def setup_file_io_stubs
     allow(File).to receive(:open).with(file_path).and_yield(file_io)
     allow(File).to receive(:basename).with(file_path).and_return('test.txt')
+  end
+
+  def with_transcoding_io(bytes, &)
+    Tempfile.create('latin1') do |tmp|
+      tmp.binmode
+      tmp.write(bytes)
+      tmp.flush
+      File.open(tmp.path, 'r:ISO-8859-1:UTF-8', &)
+    end
   end
 
   describe '#file_from_path' do
@@ -368,6 +379,14 @@ describe Boxr::Client do
                                                                 send_content_md5: false)
       expect(result).to eq(test_file)
     end
+
+    it 'sends the SHA1 of the stored bytes when the IO transcodes on read' do
+      with_transcoding_io(latin1_bytes) do |io|
+        client.upload_file_from_io(io, test_folder, name: 'latin1.txt', preflight_check: false)
+      end
+      expect(client).to have_received(:post)
+        .with(anything, anything, hash_including(content_md5: Digest::SHA1.hexdigest(latin1_bytes)))
+    end
   end
 
   context 'when uploading from IO triggers an access token refresh' do
@@ -464,6 +483,14 @@ describe Boxr::Client do
     it 'uploads new version with if_match' do
       result = client.upload_new_version_of_file_from_io(file_io, test_file, if_match: 'etag')
       expect(result).to eq(test_file)
+    end
+
+    it 'sends the SHA1 of the stored bytes when the IO transcodes on read' do
+      with_transcoding_io(latin1_bytes) do |io|
+        client.upload_new_version_of_file_from_io(io, test_file, preflight_check: false)
+      end
+      expect(client).to have_received(:post)
+        .with(anything, anything, hash_including(content_md5: Digest::SHA1.hexdigest(latin1_bytes)))
     end
   end
 

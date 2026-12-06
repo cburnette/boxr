@@ -121,10 +121,7 @@ module Boxr
 
       preflight_check(io, name, parent_id) if preflight_check
 
-      if send_content_md5
-        content_md5 = Digest::SHA1.hexdigest(io.read)
-        io.rewind
-      end
+      content_md5 = calculate_chunked_upload_digest(io).hexdigest if send_content_md5
 
       attributes = { name: name, parent: { id: parent_id } }
       unless content_created_at.nil?
@@ -172,10 +169,7 @@ module Boxr
 
       uri = "#{UPLOAD_URI}/files/#{file_id}/content"
 
-      if send_content_md5
-        content_md5 = Digest::SHA1.hexdigest(io.read)
-        io.rewind
-      end
+      content_md5 = calculate_chunked_upload_digest(io).hexdigest if send_content_md5
 
       attributes = { name: name }
       unless content_modified_at.nil?

@@ -52,7 +52,8 @@ module Boxr
 
     def chunked_upload_part_from_io(io, session_id, content_range)
       io.pos = content_range.min
-      body = io.read(content_range.size)
+      part_size = content_range.max - content_range.min + 1
+      body = io.read(part_size)
       io.rewind
 
       upload_chunked_part(body, session_id, content_range, io.size)
@@ -214,7 +215,7 @@ module Boxr
         else
           body = lock.synchronize do
             io.pos = content_range.min
-            io.read(content_range.size)
+            io.read(content_range.max - content_range.min + 1)
           end
           upload_chunked_part(body, session_id, content_range, io.size)
         end

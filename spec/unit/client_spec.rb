@@ -418,6 +418,24 @@ describe Boxr::Client do
         client.send(:with_auto_token_refresh) { Boxr::BOX_CLIENT.get('test') }
         expect(listener_calls).to eq([['new_token', 'new_refresh_token', identifier]])
       end
+
+      it 'refreshes once when several threads hit the expired token together' do
+        arrivals = Queue.new
+        threads = Array.new(3) do
+          Thread.new do
+            client.send(:with_auto_token_refresh) do
+              next mock_response unless client.access_token == access_token
+
+              arrivals << true
+              Thread.pass until arrivals.size == 3
+              mock_401_response
+            end
+          end
+        end
+
+        expect(threads.map(&:value)).to all(eq(mock_response))
+        expect(Boxr).to have_received(:refresh_tokens).once
+      end
     end
 
     context 'with JWT private key' do

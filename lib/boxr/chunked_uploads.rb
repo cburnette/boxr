@@ -68,7 +68,7 @@ module Boxr
                      content_range: range, success_codes: [200, 201, 202]
         )
       rescue HTTPClient::KeepAliveDisconnected
-        # Box rejects an expired token mid-body and closes the connection, so no 401 reaches us
+        # An expired token's 401 is lost if the connection closes mid-body, so ask again without one
         chunked_upload_get_session(session_id)
         raise if @access_token == token
 

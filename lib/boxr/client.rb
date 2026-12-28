@@ -98,6 +98,7 @@ module Boxr
       @identifier = identifier
       @as_user_id = ensure_id(as_user.is_a?(String) ? as_user.strip : as_user)
       @token_refresh_listener = token_refresh_listener
+      @token_refresh_lock = Mutex.new
       BOX_CLIENT.proxy = proxy unless proxy.nil?
     end
 
@@ -252,27 +253,12 @@ module Boxr
     def with_auto_token_refresh(before_retry: nil)
       return yield unless @refresh_token || @jwt_private_key
 
+      token = @access_token
       res = yield
       if res.status == 401
         auth_header = res.header['WWW-Authenticate'][0]
         if auth_header&.include?('invalid_token')
-          if @refresh_token
-            new_tokens = Boxr.refresh_tokens(@refresh_token, client_id: client_id,
-                                                             client_secret: client_secret)
-            @access_token = new_tokens.access_token
-            @refresh_token = new_tokens.refresh_token
-            @token_refresh_listener&.call(@access_token, @refresh_token,
-                                          @identifier)
-          else
-            if @as_user_id
-              new_token = Boxr.get_user_token(@as_user_id, private_key: @jwt_private_key,
-                                                           private_key_password: @jwt_private_key_password, public_key_id: @jwt_public_key_id, client_id: @client_id, client_secret: @client_secret)
-            else
-              new_token = Boxr.get_enterprise_token(private_key: @jwt_private_key,
-                                                    private_key_password: @jwt_private_key_password, public_key_id: @jwt_public_key_id, enterprise_id: @enterprise_id, client_id: @client_id, client_secret: @client_secret)
-            end
-            @access_token = new_token.access_token
-          end
+          @token_refresh_lock.synchronize { refresh_access_token if @access_token == token }
 
           before_retry&.call
           res = yield
@@ -280,6 +266,26 @@ module Boxr
       end
 
       res
+    end
+
+    def refresh_access_token
+      if @refresh_token
+        new_tokens = Boxr.refresh_tokens(@refresh_token, client_id: client_id,
+                                                         client_secret: client_secret)
+        @access_token = new_tokens.access_token
+        @refresh_token = new_tokens.refresh_token
+        @token_refresh_listener&.call(@access_token, @refresh_token,
+                                      @identifier)
+      else
+        if @as_user_id
+          new_token = Boxr.get_user_token(@as_user_id, private_key: @jwt_private_key,
+                                                       private_key_password: @jwt_private_key_password, public_key_id: @jwt_public_key_id, client_id: @client_id, client_secret: @client_secret)
+        else
+          new_token = Boxr.get_enterprise_token(private_key: @jwt_private_key,
+                                                private_key_password: @jwt_private_key_password, public_key_id: @jwt_public_key_id, enterprise_id: @enterprise_id, client_id: @client_id, client_secret: @client_secret)
+        end
+        @access_token = new_token.access_token
+      end
     end
 
     def check_response_status(res, success_codes)

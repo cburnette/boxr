@@ -51,9 +51,7 @@ module Boxr
     end
 
     def chunked_upload_part_from_io(io, session_id, content_range)
-      io.pos = content_range.min
-      part_size = content_range.max - content_range.min + 1
-      body = io.read(part_size)
+      body = read_chunk(io, content_range)
       io.rewind
 
       upload_chunked_part(body, session_id, content_range, io.size)
@@ -206,20 +204,17 @@ module Boxr
         raise BoxrError.new(boxr_message: msg)
       end
 
+      file_size = io.size
       lock = Mutex.new
       Parallel.map(content_ranges, in_threads: n_threads) do |content_range|
-        if io.respond_to?(:path) && io.path
-          File.open(io.path) do |io_dup|
-            chunked_upload_part_from_io(io_dup, session_id, content_range)
-          end
-        else
-          body = lock.synchronize do
-            io.pos = content_range.min
-            io.read(content_range.max - content_range.min + 1)
-          end
-          upload_chunked_part(body, session_id, content_range, io.size)
-        end
+        body = lock.synchronize { read_chunk(io, content_range) }
+        upload_chunked_part(body, session_id, content_range, file_size)
       end
+    end
+
+    def read_chunk(io, content_range)
+      io.pos = content_range.min
+      io.read(content_range.max - content_range.min + 1)
     end
 
     def upload_chunked_part(body, session_id, content_range, file_size) # rubocop:disable Metrics

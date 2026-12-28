@@ -511,16 +511,15 @@ describe Boxr::Client do
     end
 
     it 'does not instantiate arbitrary Ruby objects from a json_class payload' do
-      # Loading the JSON core additions makes JSON.load (create_additions) able to
-      # build real Ruby objects (e.g. Symbol) from a "json_class" key. A safe parser
-      # must treat such input as inert data, never deserialize it into objects.
-      require 'json/add/core'
-      body = '{"id":"123","json_class":"Symbol","s":"pwned"}'
+      # In json 2.x, JSON.load builds any class that defines json_create from a "json_class"
+      # key. A safe parser must treat that key as inert data.
+      stub_const('JsonCreatable', Class.new { def self.json_create(_attributes) = new })
+      body = '{"id":"123","json_class":"JsonCreatable","s":"pwned"}'
       response = instance_double(HTTP::Message, status: 200, header: {}, body: body)
 
       result = client.send(:processed_response, response)
 
-      expect(result[0]['json_class']).to eq('Symbol')
+      expect(result[0]['json_class']).to eq('JsonCreatable')
       expect(result[0]['id']).to eq('123')
     end
   end

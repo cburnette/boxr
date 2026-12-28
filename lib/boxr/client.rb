@@ -162,11 +162,12 @@ module Boxr
     end
 
     def post(uri, body, query: nil, success_codes: [201], process_body: true, digest: nil,
-             content_md5: nil, content_type: nil, if_match: nil, if_non_match: nil, extra_headers: nil)
+             content_md5: nil, content_type: nil, if_match: nil, if_non_match: nil, extra_headers: nil,
+             before_retry: nil)
       uri = Addressable::URI.encode(uri)
       body = JSON.dump(body) if process_body
 
-      res = with_auto_token_refresh do
+      res = with_auto_token_refresh(before_retry: before_retry) do
         headers = standard_headers
         headers['If-Match'] = if_match unless if_match.nil?
         headers['If-Non-Match'] = if_non_match unless if_non_match.nil?
@@ -248,7 +249,7 @@ module Boxr
       headers
     end
 
-    def with_auto_token_refresh
+    def with_auto_token_refresh(before_retry: nil)
       return yield unless @refresh_token || @jwt_private_key
 
       res = yield
@@ -273,6 +274,7 @@ module Boxr
             @access_token = new_token.access_token
           end
 
+          before_retry&.call
           res = yield
         end
       end

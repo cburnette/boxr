@@ -18,7 +18,10 @@ module Boxr
       body[:pic_file_name] = pic_file_name unless pic_file_name.nil?
       body[:pic_content_type] = pic_content_type unless pic_content_type.nil?
 
-      avatar, = post(uri, body, process_body: false, content_type: 'multipart/form-data')
+      avatar, = post(
+        uri, body, process_body: false, content_type: 'multipart/form-data',
+                   before_retry: -> { pic.rewind }
+      )
       avatar
     end
 

@@ -64,7 +64,8 @@ describe Boxr::Client do
           pic_content_type: 'image/png'
         },
         process_body: false,
-        content_type: 'multipart/form-data'
+        content_type: 'multipart/form-data',
+        before_retry: instance_of(Proc)
       )
     end
 
@@ -75,8 +76,38 @@ describe Boxr::Client do
         "#{Boxr::Client::USERS_URI}/12345/avatar",
         { pic: pic_file },
         process_body: false,
-        content_type: 'multipart/form-data'
+        content_type: 'multipart/form-data',
+        before_retry: instance_of(Proc)
       )
+    end
+
+    context 'when the upload triggers an access token refresh' do
+      let(:client) { described_class.new('expired_token', refresh_token: 'refresh_token') }
+      let(:pic_content) { 'actual avatar bytes' }
+      let(:sent_contents) { [] }
+      let(:mock_401_response) do
+        instance_double(HTTP::Message, status: 401,
+                                       header: { 'WWW-Authenticate' => [invalid_token] })
+      end
+      let(:invalid_token) { 'Bearer error="invalid_token"' }
+      let(:mock_created_response) { instance_double(HTTP::Message, status: 201, header: {}, body: '{}') }
+
+      before do
+        allow(client).to receive(:post).and_call_original
+        allow(Boxr).to receive(:refresh_tokens).and_return(
+          BoxrMash.new(access_token: 'new_token', refresh_token: 'new_refresh_token')
+        )
+        allow(Boxr::BOX_CLIENT).to receive(:post) do |_uri, body:, **|
+          sent_contents << body[:pic].read
+          sent_contents.size == 1 ? mock_401_response : mock_created_response
+        end
+      end
+
+      it 'resends the full picture content' do
+        client.create_user_avatar('12345', StringIO.new(pic_content), pic_file_name: 'avatar.png')
+
+        expect(sent_contents).to eq([pic_content, pic_content])
+      end
     end
   end
 

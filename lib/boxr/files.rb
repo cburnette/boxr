@@ -138,8 +138,10 @@ module Boxr
 
       body = { attributes: JSON.dump(attributes), file: io }
 
-      file_info, = post(FILES_UPLOAD_URI, body, process_body: false,
-                                                content_md5: content_md5)
+      file_info, = post(
+        FILES_UPLOAD_URI, body, process_body: false, content_md5: content_md5,
+                                before_retry: -> { io.rewind }
+      )
 
       file_info.entries[0]
     end
@@ -184,7 +186,8 @@ module Boxr
       body = { attributes: JSON.dump(attributes), file: io }
 
       file_info, = post(
-        uri, body, process_body: false, content_md5: content_md5, if_match: if_match
+        uri, body, process_body: false, content_md5: content_md5, if_match: if_match,
+                   before_retry: -> { io.rewind }
       )
 
       file_info.entries[0]

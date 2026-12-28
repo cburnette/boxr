@@ -370,6 +370,46 @@ describe Boxr::Client do
     end
   end
 
+  context 'when uploading from IO triggers an access token refresh' do
+    let(:client) { described_class.new('expired_token', refresh_token: 'refresh_token') }
+    let(:file_content) { 'actual file content' }
+    let(:io) { StringIO.new(file_content) }
+    let(:sent_contents) { [] }
+    let(:mock_401_response) do
+      instance_double(HTTP::Message, status: 401, header: { 'WWW-Authenticate' => [invalid_token] })
+    end
+    let(:invalid_token) { 'Bearer error="invalid_token"' }
+    let(:mock_created_response) do
+      instance_double(HTTP::Message, status: 201, header: {},
+                                     body: JSON.dump(entries: [{ id: '67890' }]))
+    end
+
+    before do
+      allow(Boxr).to receive(:refresh_tokens).and_return(
+        BoxrMash.new(access_token: 'new_token', refresh_token: 'new_refresh_token')
+      )
+      allow(Boxr::BOX_CLIENT).to receive(:options).and_return(
+        instance_double(HTTP::Message, status: 200, header: {}, body: '{}')
+      )
+      allow(Boxr::BOX_CLIENT).to receive(:post) do |_uri, body:, **|
+        sent_contents << body[:file].read
+        sent_contents.size == 1 ? mock_401_response : mock_created_response
+      end
+    end
+
+    it 'resends the full file content in upload_file_from_io' do
+      client.upload_file_from_io(io, test_folder, name: 'test.txt')
+
+      expect(sent_contents).to eq([file_content, file_content])
+    end
+
+    it 'resends the full file content in upload_new_version_of_file_from_io' do
+      client.upload_new_version_of_file_from_io(io, test_file, name: 'test.txt')
+
+      expect(sent_contents).to eq([file_content, file_content])
+    end
+  end
+
   describe '#upload_new_version_of_file' do
     before do
       setup_file_io_stubs

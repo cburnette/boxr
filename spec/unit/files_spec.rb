@@ -597,6 +597,11 @@ describe Boxr::Client do
       expect(result).to eq(test_file)
     end
 
+    it 'accepts a file ID without a name' do
+      client.upload_new_version_of_file_from_io(file_io, '67890')
+      expect(client).to have_received(:post).with(new_version_uri, any_args)
+    end
+
     it 'uploads new version with custom name' do
       result = client.upload_new_version_of_file_from_io(file_io, test_file, name: 'custom.txt')
       expect(result).to eq(test_file)

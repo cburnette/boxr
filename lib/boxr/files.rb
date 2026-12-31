@@ -162,8 +162,6 @@ module Boxr
       io, file, name: nil, content_modified_at: nil,
       send_content_md5: true, preflight_check: true, if_match: nil
     )
-      name || file.name
-
       file_id = ensure_id(file)
       preflight_check_new_version_of_file(io, file_id) if preflight_check
 

@@ -196,8 +196,8 @@ describe Boxr::Client do
 
       it 'includes custom headers' do
         client.send(:post, 'https://api.box.com/test', { key: 'value' },
-                    if_match: 'etag123', content_md5: 'md5hash', content_type: 'application/json',
-                    digest: 'sha=abc')
+                    if_match: 'etag123', if_non_match: 'etag456', content_md5: 'md5hash',
+                    content_type: 'application/json', digest: 'sha=abc')
         expect(Boxr::BOX_CLIENT).to have_received(:post).with(
           'https://api.box.com/test',
           body: '{"key":"value"}',
@@ -205,6 +205,7 @@ describe Boxr::Client do
           header: {
             'Authorization' => "Bearer #{access_token}",
             'If-Match' => 'etag123',
+            'If-None-Match' => 'etag456',
             'Content-MD5' => 'md5hash',
             'Content-Type' => 'application/json',
             'Digest' => 'sha=abc'

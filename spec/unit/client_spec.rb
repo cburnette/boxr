@@ -73,6 +73,8 @@ describe Boxr::Client do
         )
       end
 
+      before { allow(Boxr::BOX_CLIENT).to receive(:proxy=) }
+
       it 'sets all attributes correctly' do
         expect(client.access_token).to eq(access_token)
         expect(client.refresh_token).to eq(refresh_token)

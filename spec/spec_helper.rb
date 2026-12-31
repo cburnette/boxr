@@ -7,13 +7,11 @@ require 'simplecov'
 SimpleCov.start { add_filter '_spec' }
 
 require 'webmock/rspec'
+WebMock.enable! # Must run before boxr loads and builds its shared HTTP client
 require 'rspec/support/differ' # Ruby 3.3 compatibility
 
 require 'boxr'
 require 'boxr_spec'
-
-# Needed for webmock to work
-Boxr::BOX_CLIENT = HTTPClient.new
 
 RSpec.configure do |config|
   config.define_derived_metadata(file_path: %r{/spec/unit/}) do |metadata|

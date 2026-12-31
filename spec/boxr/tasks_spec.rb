@@ -49,6 +49,7 @@ describe 'task operations' do
     end.to raise_error
 
     puts 'delete task assignment'
+    BOX_CLIENT.create_task_assignment(TEST_TASK, assign_to: BOX_CLIENT.me.id)
     result = BOX_CLIENT.delete_task_assignment(TASK_ASSIGNMENT)
     expect(result).to eq({})
 

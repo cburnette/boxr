@@ -240,11 +240,13 @@ module Boxr
       query[:max_height] = max_height unless max_height.nil?
       query[:max_width] = max_width unless max_width.nil?
       body, response = get(uri, query: query, success_codes: [302, 202, 200],
-                                process_response: false)
+                                process_response: false, follow_redirect: false)
 
       if [202, 302].include?(response.status)
-        location = response.header['Location'][0]
-        thumbnail, = get(location, process_response: false)
+        # Box's image server rejects requests that carry an access token
+        placeholder = BOX_CLIENT.get(response.header['Location'][0], follow_redirect: true)
+        check_response_status(placeholder, [200])
+        thumbnail = placeholder.body
       else # 200
         thumbnail = body
       end

@@ -31,6 +31,10 @@ describe Boxr::Client do
     it 'returns events as an array' do
       response = client.user_events(0)
       expect(response.events).to be_an(Array)
+      expect(Boxr::BOX_CLIENT).to have_received(:get).with(
+        Boxr::Client::EVENTS_URI,
+        hash_including(query: { stream_position: 0, stream_type: :all, limit: 800 })
+      )
     end
 
     it 'returns correct number of events' do
@@ -67,6 +71,10 @@ describe Boxr::Client do
 
       expect(response.events).to be_an(Array)
       expect(response.events.length).to eq(0)
+      expect(Boxr::BOX_CLIENT).to have_received(:get).with(
+        Boxr::Client::EVENTS_URI,
+        hash_including(query: { stream_position: 100, stream_type: :admin_logs, limit: 50 })
+      )
     end
   end
 
@@ -98,6 +106,7 @@ describe Boxr::Client do
       expect(response.events.length).to eq(1)
       expect(response.events.first.event_type).to eq('LOGIN')
       expect(response.next_stream_position).to eq(67_891)
+      expect(client).to have_received(:get_enterprise_events).with(nil, nil, 0, nil, 500)
     end
 
     it 'fetches enterprise events with date filters' do
@@ -113,6 +122,9 @@ describe Boxr::Client do
       )
 
       expect(response.events).to be_an(Array)
+      expect(client).to have_received(:get_enterprise_events).with(
+        created_after, created_before, 0, nil, 500
+      )
     end
 
     it 'fetches enterprise events with event type filter' do
@@ -134,6 +146,9 @@ describe Boxr::Client do
       expect(response.events).to be_an(Array)
       expect(response.events.length).to eq(1)
       expect(response.events.first.event_type).to eq('ITEM_UPDATE')
+      expect(client).to have_received(:get_enterprise_events).with(
+        nil, nil, 0, 'ITEM_UPDATE', 500
+      )
     end
 
     it 'handles pagination by fetching all events' do
@@ -150,6 +165,7 @@ describe Boxr::Client do
       expect(response.events).to be_an(Array)
       expect(response.events.length).to eq(1)
       expect(response.events.first.event_type).to eq('LOGIN')
+      expect(client).to have_received(:get_enterprise_events).with(nil, nil, 100, nil, 500)
     end
   end
 
@@ -169,17 +185,21 @@ describe Boxr::Client do
 
     it 'yields events in a stream with block' do
       events_received = []
-      loops = 0
 
-      client.enterprise_events_stream(0, limit: 500, refresh_period: 1) do |response|
+      client.enterprise_events_stream(50, event_type: 'LOGIN', limit: 10,
+                                          refresh_period: 1) do |response|
         events_received.concat(response.events)
-        loops += 1
-        break if loops > 10
+        break if response.events.empty?
       end
 
       expect(events_received).to be_an(Array)
       expect(events_received.length).to eq(1)
       expect(events_received.first[:event_type]).to eq('LOGIN')
+      expect(client).to have_received(:enterprise_events)
+        .with(stream_position: 50, event_type: 'LOGIN', limit: 10).once
+      expect(client).to have_received(:enterprise_events)
+        .with(stream_position: 100, event_type: 'LOGIN', limit: 10).once
+      expect(client).to have_received(:sleep).with(1).once
     end
   end
 
@@ -197,6 +217,23 @@ describe Boxr::Client do
                              'ITEM_CREATE', 100)
 
       expect(response.events).to be_an(Array)
+      expect(response.chunk_size).to eq(1)
+      expect(response.next_stream_position).to eq(12_346)
+      expect(Boxr::BOX_CLIENT).to have_received(:get).with(
+        Boxr::Client::EVENTS_URI,
+        hash_including(query: { stream_position: 50, stream_type: :admin_logs, limit: 100,
+                                'event_type' => 'ITEM_CREATE',
+                                'created_after' => '2023-01-01T00:00:00+00:00',
+                                'created_before' => '2023-01-02T00:00:00+00:00' })
+      )
+    end
+
+    it 'leaves out filters that were not given' do
+      client.send(:get_enterprise_events, nil, nil, 0, nil, 500)
+      expect(Boxr::BOX_CLIENT).to have_received(:get).with(
+        Boxr::Client::EVENTS_URI,
+        hash_including(query: { stream_position: 0, stream_type: :admin_logs, limit: 500 })
+      )
     end
   end
 end

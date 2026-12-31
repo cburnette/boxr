@@ -6,6 +6,7 @@ describe Boxr::Client do
   let(:client) { described_class.new }
   let(:test_web_link) { Hashie::Mash.new(id: '12345', name: 'test link', url: 'https://example.com') }
   let(:test_parent) { Hashie::Mash.new(id: '67890') }
+  let(:web_link_uri) { "#{Boxr::Client::WEB_LINKS_URI}/12345" }
   let(:mock_response) { instance_double(HTTP::Message, status: 200, header: {}) }
   let(:mock_web_link_info) do
     BoxrMash.new(
@@ -25,17 +26,29 @@ describe Boxr::Client do
     it 'creates web link with url and parent' do
       result = client.create_web_link('https://example.com', test_parent)
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::WEB_LINKS_URI,
+        { url: 'https://example.com', parent: { id: '67890' } }
+      )
     end
 
     it 'creates web link with name' do
       result = client.create_web_link('https://example.com', test_parent, name: 'My Link')
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::WEB_LINKS_URI,
+        { url: 'https://example.com', parent: { id: '67890' }, name: 'My Link' }
+      )
     end
 
     it 'creates web link with description' do
       result = client.create_web_link('https://example.com', test_parent,
                                       description: 'Link description')
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::WEB_LINKS_URI,
+        { url: 'https://example.com', parent: { id: '67890' }, description: 'Link description' }
+      )
     end
 
     it 'creates web link with both name and description' do
@@ -64,6 +77,7 @@ describe Boxr::Client do
     it 'retrieves web link by object' do
       result = client.get_web_link(test_web_link)
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:get).with(web_link_uri)
     end
 
     it 'retrieves web link by ID' do
@@ -80,21 +94,31 @@ describe Boxr::Client do
     it 'updates web link with new name' do
       result = client.update_web_link(test_web_link, name: 'Updated Name')
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:put).with(web_link_uri, { name: 'Updated Name' })
     end
 
     it 'updates web link with new description' do
       result = client.update_web_link(test_web_link, description: 'Updated description')
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:put).with(
+        web_link_uri,
+        { description: 'Updated description' }
+      )
     end
 
     it 'updates web link with new URL' do
       result = client.update_web_link(test_web_link, url: 'https://newurl.com')
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:put).with(web_link_uri, { url: 'https://newurl.com' })
     end
 
     it 'updates web link with new parent' do
       result = client.update_web_link(test_web_link, parent: 'new_parent_id')
       expect(result).to eq(mock_web_link_info)
+      expect(client).to have_received(:put).with(
+        web_link_uri,
+        { parent: { id: 'new_parent_id' } }
+      )
     end
 
     it 'updates web link with multiple attributes' do
@@ -119,6 +143,7 @@ describe Boxr::Client do
     it 'deletes web link by object' do
       result = client.delete_web_link(test_web_link)
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with(web_link_uri)
     end
 
     it 'deletes web link by ID' do
@@ -144,6 +169,7 @@ describe Boxr::Client do
     it 'retrieves trashed web link by object' do
       result = client.trashed_web_link(test_web_link)
       expect(result).to eq(trashed_web_link)
+      expect(client).to have_received(:get).with("#{web_link_uri}/trash", query: {})
     end
 
     it 'retrieves trashed web link by ID' do
@@ -154,6 +180,10 @@ describe Boxr::Client do
     it 'retrieves trashed web link with fields' do
       result = client.trashed_web_link(test_web_link, fields: %i[name url])
       expect(result).to eq(trashed_web_link)
+      expect(client).to have_received(:get).with(
+        "#{web_link_uri}/trash",
+        query: { fields: 'name,url' }
+      )
     end
   end
 
@@ -185,6 +215,7 @@ describe Boxr::Client do
     it 'permanently deletes trashed web link by object' do
       result = client.delete_trashed_web_link(test_web_link)
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with("#{web_link_uri}/trash")
     end
 
     it 'permanently deletes trashed web link by ID' do
@@ -210,6 +241,7 @@ describe Boxr::Client do
     it 'restores trashed web link by object' do
       result = client.restore_trashed_web_link(test_web_link)
       expect(result).to eq(restored_web_link)
+      expect(client).to have_received(:post).with(web_link_uri, {})
     end
 
     it 'restores trashed web link by ID' do
@@ -232,6 +264,10 @@ describe Boxr::Client do
                                                name: 'Restored Link',
                                                parent: 'new_parent_id')
       expect(result).to eq(restored_web_link)
+      expect(client).to have_received(:post).with(
+        web_link_uri,
+        { name: 'Restored Link', parent: { id: 'new_parent_id' } }
+      )
     end
   end
 

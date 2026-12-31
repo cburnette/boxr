@@ -11,6 +11,7 @@ describe Boxr::Client do
     BoxrMash.new(id: '12345', name: 'test_folder', entries: [test_folder, test_file])
   end
   let(:mock_folder_items) { BoxrMash.new(folders: [test_folder], files: [test_file]) }
+  let(:folder_uri) { "#{Boxr::Client::FOLDERS_URI}/12345" }
 
   describe '#folder_from_path' do
     it 'finds folder with absolute path' do
@@ -66,6 +67,7 @@ describe Boxr::Client do
     it 'retrieves folder by ID' do
       result = client.folder_from_id('12345')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:get).with(folder_uri, query: {})
     end
 
     it 'accepts fields parameter' do
@@ -104,6 +106,10 @@ describe Boxr::Client do
     it 'retrieves folder items with pagination' do
       result = client.folder_items(test_folder)
       expect(result).to eq(mock_folder_items)
+      expect(client).to have_received(:get_all_with_pagination).with(
+        "#{folder_uri}/items",
+        query: {}, offset: 0, limit: Boxr::Client::FOLDER_ITEMS_LIMIT
+      )
     end
 
     it 'retrieves folder items with fields' do
@@ -118,6 +124,10 @@ describe Boxr::Client do
         .and_return([{ 'entries' => [test_folder, test_file] }, mock_response])
       result = client.folder_items(test_folder, offset: 10, limit: 25)
       expect(result).to eq([test_folder, test_file])
+      expect(client).to have_received(:get).with(
+        "#{folder_uri}/items",
+        query: { offset: 10, limit: 25 }
+      )
     end
 
     it 'accepts folder as string ID' do
@@ -152,6 +162,10 @@ describe Boxr::Client do
     it 'creates folder with name and parent' do
       result = client.create_folder('new_folder', test_folder)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::FOLDERS_URI,
+        { name: 'new_folder', parent: { id: '12345' } }
+      )
     end
 
     it 'accepts parent as string ID' do
@@ -168,51 +182,101 @@ describe Boxr::Client do
     it 'updates folder with name' do
       result = client.update_folder(test_folder, name: 'updated_name')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { name: 'updated_name' },
+        if_match: nil
+      )
     end
 
     it 'updates folder with description' do
       result = client.update_folder(test_folder, description: 'new description')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { description: 'new description' },
+        if_match: nil
+      )
     end
 
     it 'updates folder with parent' do
       result = client.update_folder(test_folder, parent: 'parent_id')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { parent: { id: 'parent_id' } },
+        if_match: nil
+      )
     end
 
     it 'updates folder with shared_link' do
       result = client.update_folder(test_folder, shared_link: { access: 'open' })
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { shared_link: { access: 'open' } },
+        if_match: nil
+      )
     end
 
     it 'updates folder with folder_upload_email_access' do
       result = client.update_folder(test_folder, folder_upload_email_access: 'open')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { folder_upload_email: { access: 'open' } },
+        if_match: nil
+      )
     end
 
     it 'updates folder with owned_by' do
       result = client.update_folder(test_folder, owned_by: 'user123')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { owned_by: { id: 'user123' } },
+        if_match: nil
+      )
     end
 
     it 'updates folder with sync_state' do
       result = client.update_folder(test_folder, sync_state: 'synced')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { sync_state: 'synced' },
+        if_match: nil
+      )
     end
 
     it 'updates folder with tags' do
       result = client.update_folder(test_folder, tags: %w[tag1 tag2])
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { tags: %w[tag1 tag2] },
+        if_match: nil
+      )
     end
 
     it 'updates folder with can_non_owners_invite' do
       result = client.update_folder(test_folder, can_non_owners_invite: true)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { can_non_owners_invite: true },
+        if_match: nil
+      )
     end
 
     it 'updates folder with if_match' do
       result = client.update_folder(test_folder, name: 'updated_name', if_match: 'etag')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:put).with(
+        folder_uri,
+        { name: 'updated_name' },
+        if_match: 'etag'
+      )
     end
 
     it 'accepts folder as string ID' do
@@ -229,16 +293,28 @@ describe Boxr::Client do
     it 'moves folder to new parent' do
       result = client.move_folder(test_folder, 'new_parent_id')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:update_folder).with(
+        test_folder,
+        parent: 'new_parent_id', name: nil, if_match: nil
+      )
     end
 
     it 'moves folder with new name' do
       result = client.move_folder(test_folder, 'new_parent_id', name: 'moved_folder')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:update_folder).with(
+        test_folder,
+        parent: 'new_parent_id', name: 'moved_folder', if_match: nil
+      )
     end
 
     it 'moves folder with if_match' do
       result = client.move_folder(test_folder, 'new_parent_id', if_match: 'etag')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:update_folder).with(
+        test_folder,
+        parent: 'new_parent_id', name: nil, if_match: 'etag'
+      )
     end
 
     it 'accepts folder as string ID' do
@@ -255,16 +331,31 @@ describe Boxr::Client do
     it 'deletes folder' do
       result = client.delete_folder(test_folder)
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with(
+        folder_uri,
+        query: { recursive: false },
+        if_match: nil
+      )
     end
 
     it 'deletes folder recursively' do
       result = client.delete_folder(test_folder, recursive: true)
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with(
+        folder_uri,
+        query: { recursive: true },
+        if_match: nil
+      )
     end
 
     it 'deletes folder with if_match' do
       result = client.delete_folder(test_folder, if_match: 'etag')
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with(
+        folder_uri,
+        query: { recursive: false },
+        if_match: 'etag'
+      )
     end
 
     it 'accepts folder as string ID' do
@@ -281,11 +372,19 @@ describe Boxr::Client do
     it 'copies folder to destination' do
       result = client.copy_folder(test_folder, 'dest_folder_id')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:post).with(
+        "#{folder_uri}/copy",
+        { parent: { id: 'dest_folder_id' } }
+      )
     end
 
     it 'copies folder with new name' do
       result = client.copy_folder(test_folder, 'dest_folder_id', name: 'copied_folder')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:post).with(
+        "#{folder_uri}/copy",
+        { parent: { id: 'dest_folder_id' }, name: 'copied_folder' }
+      )
     end
 
     it 'accepts folders as string IDs' do
@@ -308,23 +407,43 @@ describe Boxr::Client do
     it 'creates shared link with access level' do
       result = client.create_shared_link_for_folder(test_folder, access: :open)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:create_shared_link).with(
+        folder_uri,
+        '12345',
+        :open, nil, nil, nil, nil
+      )
     end
 
     it 'creates shared link with unshared_at' do
       unshared_at = Time.now + 3600
       result = client.create_shared_link_for_folder(test_folder, unshared_at: unshared_at)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:create_shared_link).with(
+        folder_uri,
+        '12345',
+        nil, unshared_at, nil, nil, nil
+      )
     end
 
     it 'creates shared link with permissions' do
       result = client.create_shared_link_for_folder(test_folder, can_download: true,
                                                                  can_preview: false)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:create_shared_link).with(
+        folder_uri,
+        '12345',
+        nil, nil, true, false, nil
+      )
     end
 
     it 'creates shared link with password' do
       result = client.create_shared_link_for_folder(test_folder, password: 'password123')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:create_shared_link).with(
+        folder_uri,
+        '12345',
+        nil, nil, nil, nil, 'password123'
+      )
     end
 
     it 'accepts folder as string ID' do
@@ -341,6 +460,7 @@ describe Boxr::Client do
     it 'disables shared link' do
       result = client.disable_shared_link_for_folder(test_folder)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:disable_shared_link).with(folder_uri)
     end
 
     it 'accepts folder as string ID' do
@@ -360,6 +480,10 @@ describe Boxr::Client do
     it 'retrieves trash items with pagination' do
       result = client.trash
       expect(result).to eq(mock_folder_items)
+      expect(client).to have_received(:get_all_with_pagination).with(
+        "#{Boxr::Client::FOLDERS_URI}/trash/items",
+        query: {}, offset: 0, limit: Boxr::Client::FOLDER_ITEMS_LIMIT
+      )
     end
 
     it 'retrieves trash items with fields' do
@@ -374,6 +498,10 @@ describe Boxr::Client do
                                                  mock_response])
       result = client.trash(offset: 10, limit: 25)
       expect(result).to eq([test_folder, test_file])
+      expect(client).to have_received(:get).with(
+        "#{Boxr::Client::FOLDERS_URI}/trash/items",
+        query: { offset: 10, limit: 25 }
+      )
     end
   end
 
@@ -385,11 +513,13 @@ describe Boxr::Client do
     it 'retrieves trashed folder info' do
       result = client.trashed_folder(test_folder)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:get).with("#{folder_uri}/trash", query: {})
     end
 
     it 'retrieves trashed folder with fields' do
       client.trashed_folder(test_folder, fields: %i[name size])
-      expect(client).to have_received(:get).with(anything, hash_including(query: anything))
+      expect(client).to have_received(:get)
+        .with("#{folder_uri}/trash", query: { fields: 'name,size' })
     end
 
     it 'accepts folder as string ID' do
@@ -406,6 +536,7 @@ describe Boxr::Client do
     it 'permanently deletes trashed folder' do
       result = client.delete_trashed_folder(test_folder)
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with("#{folder_uri}/trash")
     end
 
     it 'accepts folder as string ID' do
@@ -422,16 +553,23 @@ describe Boxr::Client do
     it 'restores trashed folder' do
       result = client.restore_trashed_folder(test_folder)
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:restore_trashed_item).with(folder_uri, nil, nil)
     end
 
     it 'restores trashed folder with new name' do
       result = client.restore_trashed_folder(test_folder, name: 'restored_folder')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:restore_trashed_item).with(
+        folder_uri,
+        'restored_folder',
+        nil
+      )
     end
 
     it 'restores trashed folder to new parent' do
       result = client.restore_trashed_folder(test_folder, parent: 'parent_id')
       expect(result).to eq(mock_folder_info)
+      expect(client).to have_received(:restore_trashed_item).with(folder_uri, nil, 'parent_id')
     end
 
     it 'accepts folder as string ID' do

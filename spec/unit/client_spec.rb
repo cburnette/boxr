@@ -196,7 +196,8 @@ describe Boxr::Client do
 
       it 'includes custom headers' do
         client.send(:post, 'https://api.box.com/test', { key: 'value' },
-                    if_match: 'etag123', content_md5: 'md5hash', content_type: 'application/json')
+                    if_match: 'etag123', content_md5: 'md5hash', content_type: 'application/json',
+                    digest: 'sha=abc')
         expect(Boxr::BOX_CLIENT).to have_received(:post).with(
           'https://api.box.com/test',
           body: '{"key":"value"}',
@@ -205,7 +206,8 @@ describe Boxr::Client do
             'Authorization' => "Bearer #{access_token}",
             'If-Match' => 'etag123',
             'Content-MD5' => 'md5hash',
-            'Content-Type' => 'application/json'
+            'Content-Type' => 'application/json',
+            'Digest' => 'sha=abc'
           }
         )
       end
@@ -234,15 +236,18 @@ describe Boxr::Client do
 
       it 'includes custom headers' do
         client.send(:put, 'https://api.box.com/test', { key: 'value' },
-                    content_type: 'application/json', content_range: 'bytes 0-1023/2048')
+                    if_match: 'etag123', content_type: 'application/json',
+                    content_range: 'bytes 0-1023/2048', digest: 'sha=abc')
         expect(Boxr::BOX_CLIENT).to have_received(:put).with(
           'https://api.box.com/test',
           body: '{"key":"value"}',
           query: nil,
           header: {
             'Authorization' => "Bearer #{access_token}",
+            'If-Match' => 'etag123',
             'Content-Type' => 'application/json',
-            'Content-Range' => 'bytes 0-1023/2048'
+            'Content-Range' => 'bytes 0-1023/2048',
+            'Digest' => 'sha=abc'
           }
         )
       end
@@ -256,6 +261,12 @@ describe Boxr::Client do
           query: nil,
           header: { 'Authorization' => "Bearer #{access_token}" }
         )
+      end
+
+      it 'includes query parameters' do
+        client.send(:delete, 'https://api.box.com/test', query: { recursive: false })
+        expect(Boxr::BOX_CLIENT).to have_received(:delete)
+          .with('https://api.box.com/test', hash_including(query: { recursive: false }))
       end
 
       it 'includes If-Match header when provided' do
@@ -307,6 +318,22 @@ describe Boxr::Client do
         header: { 'Authorization' => "Bearer #{access_token}" },
         follow_redirect: true
       )
+    end
+
+    it 'requests pages until it has every entry' do
+      allow(JSON).to receive(:parse).and_call_original
+      ids = %w[1 2 3 4]
+      offsets = [0, 2]
+      allow(Boxr::BOX_CLIENT).to receive(:get) do |_uri, query:, **|
+        expect(query[:offset]).to eq(offsets.shift)
+        entries = ids[query[:offset], query[:limit]].map { |id| { id: id } }
+        instance_double(HTTP::Message, status: 200,
+                                       body: JSON.dump(entries: entries, total_count: ids.size))
+      end
+
+      result = client.send(:get_all_with_pagination, 'https://api.box.com/test', limit: 2)
+      expect(result.map(&:id)).to eq(ids)
+      expect(offsets).to be_empty
     end
 
     it 'raises error on non-200 status' do

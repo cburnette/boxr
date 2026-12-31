@@ -7,6 +7,7 @@ describe Boxr::Client do
   let(:test_file) { Hashie::Mash.new(id: '12345') }
   let(:test_comment) { Hashie::Mash.new(id: '67890', message: 'test comment') }
   let(:mock_response) { instance_double(HTTP::Message, status: 200, header: {}) }
+  let(:comment_uri) { "#{Boxr::Client::COMMENTS_URI}/67890" }
   let(:mock_comments_response) do
     BoxrMash.new(
       entries: [test_comment, test_comment]
@@ -21,12 +22,16 @@ describe Boxr::Client do
     it 'retrieves file comments' do
       result = client.file_comments(test_file)
       expect(result).to eq(mock_comments_response)
+      expect(client).to have_received(:get_all_with_pagination).with(
+        "#{Boxr::Client::FILES_URI}/12345/comments",
+        query: {}, offset: 0, limit: Boxr::Client::DEFAULT_LIMIT
+      )
     end
 
     it 'retrieves file comments with fields' do
       client.file_comments(test_file, fields: %i[message created_at])
       expect(client).to have_received(:get_all_with_pagination).with(
-        anything, hash_including(query: anything)
+        anything, hash_including(query: { fields: 'message,created_at' })
       )
     end
 
@@ -44,11 +49,19 @@ describe Boxr::Client do
     it 'adds comment with message' do
       result = client.add_comment_to_file(test_file, message: 'test message')
       expect(result).to eq(test_comment)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::COMMENTS_URI,
+        { item: { type: :file, id: '12345' }, message: 'test message' }
+      )
     end
 
     it 'adds comment with tagged_message' do
       result = client.add_comment_to_file(test_file, tagged_message: 'tagged message')
       expect(result).to eq(test_comment)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::COMMENTS_URI,
+        { item: { type: :file, id: '12345' }, tagged_message: 'tagged message' }
+      )
     end
 
     it 'adds comment with both message and tagged_message' do
@@ -71,11 +84,19 @@ describe Boxr::Client do
     it 'replies with message' do
       result = client.reply_to_comment(test_comment, message: 'reply message')
       expect(result).to eq(test_comment)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::COMMENTS_URI,
+        { item: { type: :comment, id: '67890' }, message: 'reply message' }
+      )
     end
 
     it 'replies with tagged_message' do
       result = client.reply_to_comment(test_comment, tagged_message: 'tagged reply')
       expect(result).to eq(test_comment)
+      expect(client).to have_received(:post).with(
+        Boxr::Client::COMMENTS_URI,
+        { item: { type: :comment, id: '67890' }, tagged_message: 'tagged reply' }
+      )
     end
 
     it 'replies with both message and tagged_message' do
@@ -98,6 +119,7 @@ describe Boxr::Client do
     it 'changes comment message' do
       result = client.change_comment(test_comment, 'new message')
       expect(result).to eq(test_comment)
+      expect(client).to have_received(:put).with(comment_uri, { message: 'new message' })
     end
 
     it 'accepts comment as string ID' do
@@ -114,11 +136,13 @@ describe Boxr::Client do
     it 'retrieves comment by ID' do
       result = client.comment_from_id('67890')
       expect(result).to eq(test_comment)
+      expect(client).to have_received(:get).with(comment_uri, query: {})
     end
 
     it 'retrieves comment with fields' do
       client.comment_from_id('67890', fields: %i[message created_at])
-      expect(client).to have_received(:get).with(anything, hash_including(query: anything))
+      expect(client).to have_received(:get)
+        .with(comment_uri, query: { fields: 'message,created_at' })
     end
 
     it 'accepts comment as object' do
@@ -146,6 +170,7 @@ describe Boxr::Client do
     it 'deletes comment by object' do
       result = client.delete_comment(test_comment)
       expect(result).to eq({})
+      expect(client).to have_received(:delete).with(comment_uri)
     end
 
     it 'deletes comment by ID' do

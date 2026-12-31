@@ -37,7 +37,7 @@ describe 'file metadata operations' do
     new_folder = BOX_CLIENT.create_folder(SUB_FOLDER_NAME, @test_folder)
     fields = [{ displayName: 'a', type: 'string' }, { displayName: 'b', type: 'string' }]
     metadata_template = BOX_CLIENT.create_metadata_template('test', fields: fields)
-    sleep BOX_SERVER_SLEEP # New templates take a moment to become usable
+    sleep BOX_SERVER_SLEEP
 
     puts 'create folder metadata'
     meta = { 'a' => 'hello', 'b' => 'world' }

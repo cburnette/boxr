@@ -472,6 +472,7 @@ describe Boxr::Client do
         context 'when parallel gem is not available' do
           before do
             allow(client).to receive(:gem_parallel_available?).and_return(false)
+            allow(client).to receive(:chunked_upload_abort_session)
           end
 
           it 'raises error when parallel gem is not available' do

@@ -32,28 +32,27 @@ describe 'file metadata operations' do
   end
 
   # rake spec SPEC_OPTS="-e \"invokes folder metadata operations"\"
-  # NOTE: this test will fail unless you create a metadata template called 'test' with two attributes: 'a' of type text, and 'b' of type text
   it 'invokes folder metadata operations' do
     new_folder = BOX_CLIENT.create_folder(SUB_FOLDER_NAME, @test_folder)
     fields = [{ displayName: 'a', type: 'string' }, { displayName: 'b', type: 'string' }]
-    metadata_template = BOX_CLIENT.create_metadata_template('test', fields: fields)
-    sleep BOX_SERVER_SLEEP
+    metadata_template = BOX_CLIENT.create_metadata_template("test#{Time.now.to_i}", fields: fields)
+    template_key = metadata_template['templateKey']
 
     puts 'create folder metadata'
     meta = { 'a' => 'hello', 'b' => 'world' }
-    metadata = BOX_CLIENT.create_folder_metadata(new_folder, meta, 'enterprise', 'test')
+    metadata = BOX_CLIENT.create_folder_metadata(new_folder, meta, 'enterprise', template_key)
     expect(metadata.a).to eq('hello')
 
     puts 'update folder metadata'
     metadata = BOX_CLIENT.update_folder_metadata(new_folder,
-                                                 { op: :replace, path: '/b', value: 'there' }, 'enterprise', 'test')
+                                                 { op: :replace, path: '/b', value: 'there' }, 'enterprise', template_key)
     expect(metadata.b).to eq('there')
     metadata = BOX_CLIENT.update_folder_metadata(new_folder,
-                                                 [{ op: :replace, path: '/b', value: 'friend' }], 'enterprise', 'test')
+                                                 [{ op: :replace, path: '/b', value: 'friend' }], 'enterprise', template_key)
     expect(metadata.b).to eq('friend')
 
     puts 'get folder metadata'
-    metadata = BOX_CLIENT.folder_metadata(new_folder, 'enterprise', 'test')
+    metadata = BOX_CLIENT.folder_metadata(new_folder, 'enterprise', template_key)
     expect(metadata.a).to eq('hello')
 
     puts 'get all folder metadata'
@@ -63,11 +62,10 @@ describe 'file metadata operations' do
     expect(metadata_entry['b']).to eq('friend')
 
     puts 'delete folder metadata'
-    result = BOX_CLIENT.delete_folder_metadata(new_folder, 'enterprise', 'test')
+    result = BOX_CLIENT.delete_folder_metadata(new_folder, 'enterprise', template_key)
     expect(result).to eq({})
 
     puts 'cleanup metadata template'
-    template_key = metadata_template['templateKey']
     scope = metadata_template['scope']
     BOX_CLIENT.delete_metadata_template(scope, template_key)
   end

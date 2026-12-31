@@ -65,6 +65,7 @@ describe Boxr::Client do
         },
         process_body: false,
         content_type: 'multipart/form-data',
+        success_codes: [200, 201],
         before_retry: instance_of(Proc)
       )
     end
@@ -77,8 +78,17 @@ describe Boxr::Client do
         { pic: pic_file },
         process_body: false,
         content_type: 'multipart/form-data',
+        success_codes: [200, 201],
         before_retry: instance_of(Proc)
       )
+    end
+
+    it 'returns the new pictures when Box replaces an existing avatar' do
+      allow(client).to receive(:post).and_call_original
+      stub_request(:post, "#{Boxr::Client::USERS_URI}/12345/avatar")
+        .to_return(status: 200, body: JSON.dump(mock_avatar_response))
+
+      expect(client.create_user_avatar('12345', StringIO.new('png'))).to eq(mock_avatar_response)
     end
 
     context 'when the upload triggers an access token refresh' do

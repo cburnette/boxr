@@ -20,7 +20,7 @@ module Boxr
 
       avatar, = post(
         uri, body, process_body: false, content_type: 'multipart/form-data',
-                   before_retry: -> { pic.rewind }
+                   success_codes: [200, 201], before_retry: -> { pic.rewind }
       )
       avatar
     end

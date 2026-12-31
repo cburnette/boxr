@@ -72,6 +72,16 @@ describe 'Upload requests' do
         end
       end
 
+      it 'leaves the IO at the start when a part fails' do
+        stub_request(:put, session_uri).to_return(status: 429)
+        stub_request(:delete, session_uri).to_return(status: 204)
+        io = StringIO.new(content)
+
+        expect { client.chunked_upload_file_from_io(io, '12345', 'test.txt', n_threads: n_threads) }
+          .to raise_error(Boxr::BoxrError)
+        expect(io.pos).to eq(0)
+      end
+
       context 'when the token expires after the session opens' do
         let(:client) do
           Boxr::Client.new('expired', refresh_token: 'r0', client_id: nil, client_secret: nil)
@@ -86,8 +96,8 @@ describe 'Upload requests' do
         end
 
         before do
-          stub_request(:get, session_uri).with(**bearer('expired')).to_return(unauthorized)
-          stub_request(:get, session_uri).with(**bearer('new')).to_return(json(200, id: 's1'))
+          stub_request(:get, "#{Boxr::Client::USERS_URI}/me")
+            .with(**bearer('expired')).to_return(unauthorized)
           accept_parts('new')
         end
 
@@ -112,6 +122,56 @@ describe 'Upload requests' do
     allow(Parallel).to receive(:map).and_call_original
     client.chunked_upload_file_from_io(StringIO.new(content), '12345', 'test.txt', n_threads: 3)
     expect(Parallel).to have_received(:map).with(anything, in_threads: 3)
+  end
+
+  context 'when the connection closes during a regular upload' do
+    let(:client) do
+      Boxr::Client.new('old', refresh_token: 'r0', client_id: nil, client_secret: nil)
+    end
+    let(:me_uri) { "#{Boxr::Client::USERS_URI}/me" }
+
+    def upload
+      client.upload_file_from_io(StringIO.new(content), '12345', name: 'test.txt',
+                                                                 preflight_check: false)
+    end
+
+    before do
+      stub_request(:post, Boxr::Client::FILES_UPLOAD_URI)
+        .with(**bearer('old')).to_raise(HTTPClient::KeepAliveDisconnected)
+    end
+
+    it 'refreshes an expired token and resends the file' do
+      body = nil
+      stub_request(:get, me_uri).to_return(
+        status: 401, headers: { 'WWW-Authenticate' => 'Bearer error="invalid_token"' }
+      )
+      stub_request(:post, Boxr::Client::AUTH_URI)
+        .to_return(json(200, access_token: 'new', refresh_token: 'r1'))
+      stub_request(:post, Boxr::Client::FILES_UPLOAD_URI)
+        .with(**bearer('new')).to_return do |request|
+          body = request.body
+          json(201, entries: [{ id: '67890' }])
+        end
+
+      expect(upload.id).to eq('67890')
+      expect(body).to include(content)
+    end
+
+    it 'raises the original error when the token is still valid' do
+      stub_request(:get, me_uri).to_return(json(200, id: '1'))
+      expect { upload }.to raise_error(HTTPClient::KeepAliveDisconnected)
+    end
+  end
+
+  it 'sends the checksum of the whole file when the IO was not rewound' do
+    stub_request(:post, Boxr::Client::FILES_UPLOAD_URI)
+      .with(headers: { 'Content-MD5' => Digest::SHA1.hexdigest(content) })
+      .to_return(json(201, entries: [{ id: '67890' }]))
+    io = StringIO.new
+    io << content
+
+    file = client.upload_file_from_io(io, '12345', name: 'test.txt', preflight_check: false)
+    expect(file.id).to eq('67890')
   end
 
   it 'sends the attributes, then the stored bytes and their checksum, when a file transcodes' do

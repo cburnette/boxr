@@ -755,7 +755,7 @@ describe Boxr::Client do
       expect(client).to have_received(:get).with(
         "#{file_uri}/thumbnail.png",
         query: {},
-        success_codes: [302, 202, 200], process_response: false
+        success_codes: [302, 202, 200], process_response: false, follow_redirect: false
       )
     end
 
@@ -767,39 +767,21 @@ describe Boxr::Client do
       expect(client).to have_received(:get).with(
         "#{file_uri}/thumbnail.png",
         query: { min_height: 10, min_width: 20, max_height: 30, max_width: 40 },
-        success_codes: [302, 202, 200], process_response: false
+        success_codes: [302, 202, 200], process_response: false, follow_redirect: false
       )
     end
 
-    context 'when redirect response' do
-      let(:redirect_response) do
-        instance_double(
-          HTTP::Message, status: 302, header: { 'Location' => ['https://thumbnail.url'] }
-        )
-      end
+    [202, 302].each do |status|
+      it "fetches the placeholder image without the token when Box answers #{status}" do
+        placeholder_uri = 'https://cdn01.boxcdn.net/placeholder.png'
+        allow(client).to receive(:get).and_call_original
+        stub_request(:get, "#{file_uri}/thumbnail.png")
+          .to_return(status: status, headers: { 'Location' => placeholder_uri })
+        stub_request(:get, placeholder_uri).to_return do |request|
+          { status: request.headers.key?('Authorization') ? 401 : 200, body: thumbnail_data }
+        end
 
-      it 'handles redirect response' do
-        allow(client).to receive(:get).and_return([nil, redirect_response],
-                                                  [thumbnail_data, mock_response])
         expect(client.thumbnail(test_file)).to eq(thumbnail_data)
-        expect(client).to have_received(:get).with('https://thumbnail.url', process_response: false)
-      end
-    end
-
-    context 'when 202 (retry) status with redirect' do
-      let(:retry_response) do
-        instance_double(HTTP::Message, status: 202,
-                                       header: { 'Location' => ['https://thumbnail.url'] })
-      end
-
-      before do
-        allow(client).to receive(:get).and_return([nil, retry_response],
-                                                  [thumbnail_data, mock_response])
-      end
-
-      it 'handles 202 status with redirect' do
-        expect(client.thumbnail(test_file)).to eq(thumbnail_data)
-        expect(client).to have_received(:get).with('https://thumbnail.url', process_response: false)
       end
     end
   end

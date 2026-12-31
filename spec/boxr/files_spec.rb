@@ -92,7 +92,7 @@ describe 'file operations' do
     versions = BOX_CLIENT.versions_of_file(test_file)
     expect(versions.count).to eq(3) # this is still 3 because with Box you can restore a trashed old version
 
-    puts 'get file thumbnail' # FIXME: this transiently fails
+    puts 'get file thumbnail'
     thumb = BOX_CLIENT.thumbnail(test_file)
     expect(thumb).not_to be_nil
 

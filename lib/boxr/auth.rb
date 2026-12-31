@@ -108,7 +108,8 @@ module Boxr
       raise BoxrError.new(status: res.status, body: res.body, header: res.header)
     end
 
-    body_json = JSON.parse(res.body)
+    # Box answers a successful revoke with an empty body
+    body_json = JSON.parse(res.body) unless uri == Client::REVOKE_AUTH_URI && res.body.to_s.empty?
     BoxrMash.new(body_json)
   end
 

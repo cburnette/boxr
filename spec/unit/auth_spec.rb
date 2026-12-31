@@ -209,6 +209,7 @@ describe Boxr do
 
   describe '.revoke_tokens' do
     it 'revokes tokens' do
+      allow(mock_response).to receive(:body).and_return('')
       result = described_class.revoke_tokens(access_token, client_id: client_id,
                                                            client_secret: client_secret)
 
@@ -217,6 +218,14 @@ describe Boxr do
         body: "client_id=#{client_id}&client_secret=#{client_secret}&token=#{access_token}"
       )
       expect(result).to be_a(BoxrMash)
+    end
+
+    it 'still raises when a token refresh gets an empty response' do
+      allow(mock_response).to receive(:body).and_return('')
+      expect do
+        described_class.refresh_tokens(refresh_token, client_id: client_id,
+                                                      client_secret: client_secret)
+      end.to raise_error(JSON::ParserError)
     end
   end
 

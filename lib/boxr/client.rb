@@ -171,7 +171,7 @@ module Boxr
       res = with_auto_token_refresh(before_retry: before_retry) do
         headers = standard_headers
         headers['If-Match'] = if_match unless if_match.nil?
-        headers['If-None-Match'] = if_non_match unless if_non_match.nil?
+        headers['If-Non-Match'] = if_non_match unless if_non_match.nil?
         headers['Content-MD5'] = content_md5 unless content_md5.nil?
         headers['Content-Type'] = content_type unless content_type.nil?
         headers['Digest'] = digest unless digest.nil?

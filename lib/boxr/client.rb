@@ -73,6 +73,10 @@ module Boxr
     VALID_COLLABORATION_ROLES = ['editor', 'viewer', 'previewer', 'uploader', 'previewer uploader',
                                  'viewer uploader', 'co-owner', 'owner'].freeze
 
+    TOKEN_REFRESH_LOCKS = ObjectSpace::WeakMap.new
+    TOKEN_REFRESH_LOCKS_GUARD = Mutex.new
+    private_constant :TOKEN_REFRESH_LOCKS, :TOKEN_REFRESH_LOCKS_GUARD
+
     def initialize(access_token = ENV['BOX_DEVELOPER_TOKEN'],
                    refresh_token: nil,
                    client_id: ENV['BOX_CLIENT_ID'],
@@ -98,7 +102,6 @@ module Boxr
       @identifier = identifier
       @as_user_id = ensure_id(as_user.is_a?(String) ? as_user.strip : as_user)
       @token_refresh_listener = token_refresh_listener
-      @token_refresh_lock = Mutex.new
       BOX_CLIENT.proxy = proxy unless proxy.nil?
     end
 
@@ -264,7 +267,7 @@ module Boxr
       if res.status == 401
         auth_header = res.header['WWW-Authenticate'][0]
         if auth_header&.include?('invalid_token')
-          @token_refresh_lock.synchronize { refresh_access_token if @access_token == token }
+          token_refresh_lock.synchronize { refresh_access_token if @access_token == token }
 
           before_retry&.call
           res = yield
@@ -272,6 +275,11 @@ module Boxr
       end
 
       res
+    end
+
+    # A lock stored on the client would stop Marshal from dumping it
+    def token_refresh_lock
+      TOKEN_REFRESH_LOCKS_GUARD.synchronize { TOKEN_REFRESH_LOCKS[self] ||= Mutex.new }
     end
 
     def refresh_access_token

@@ -465,6 +465,14 @@ describe Boxr::Client do
         expect(threads.map(&:value)).to all(eq(mock_response))
         expect(Boxr).to have_received(:refresh_tokens).once
       end
+
+      it 'can be marshaled before and after a refresh' do
+        restored = Marshal.load(Marshal.dump(client))
+        allow(Boxr::BOX_CLIENT).to receive(:get).and_return(mock_401_response, mock_response)
+        restored.send(:with_auto_token_refresh) { Boxr::BOX_CLIENT.get('test') }
+
+        expect(Marshal.load(Marshal.dump(restored)).access_token).to eq('new_token')
+      end
     end
 
     context 'with JWT private key' do

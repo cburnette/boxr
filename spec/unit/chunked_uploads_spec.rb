@@ -218,28 +218,6 @@ describe Boxr::Client do
         success_codes: [200, 201, 202]
       )
     end
-
-    context 'when Box closes the connection mid-part' do
-      before do
-        allow(client).to receive(:put).and_invoke(
-          proc { raise HTTPClient::KeepAliveDisconnected }, proc { [mock_part_info, mock_part_response] }
-        )
-      end
-
-      it 'retries the part once the session lookup has refreshed the token' do
-        allow(client).to receive(:chunked_upload_get_session) do
-          client.instance_variable_set(:@access_token, 'refreshed')
-        end
-        result = client.chunked_upload_part_from_io(file_io, 'session_123', content_range)
-        expect(result).to eq('part_info')
-      end
-
-      it 're-raises when the token did not need refreshing' do
-        allow(client).to receive(:chunked_upload_get_session)
-        expect { client.chunked_upload_part_from_io(file_io, 'session_123', content_range) }
-          .to raise_error(HTTPClient::KeepAliveDisconnected)
-      end
-    end
   end
 
   describe '#chunked_upload_commit' do

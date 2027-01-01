@@ -52,8 +52,6 @@ module Boxr
 
     def chunked_upload_part_from_io(io, session_id, content_range)
       body = read_chunk(io, content_range)
-      io.rewind
-
       upload_chunked_part(body, session_id, content_range, io.size)
     end
 
@@ -81,7 +79,6 @@ module Boxr
     def chunked_upload_commit_from_io(io, session_id, parts, content_created_at: nil, # rubocop:disable Metrics
                                       content_modified_at: nil, if_match: nil, if_non_match: nil)
       session_id = ensure_path_segment(session_id)
-      io.pos = 0
       cca = content_created_at
       cma = content_modified_at
       digest = "sha=#{calculate_chunked_upload_digest(io).base64digest}"
@@ -215,6 +212,8 @@ module Boxr
     def read_chunk(io, content_range)
       io.pos = content_range.min
       io.read(content_range.max - content_range.min + 1)
+    ensure
+      io.rewind
     end
 
     def upload_chunked_part(body, session_id, content_range, file_size) # rubocop:disable Metrics
@@ -223,24 +222,15 @@ module Boxr
       range = "bytes #{content_range.min}-#{content_range.max}/#{file_size}"
 
       uri = "#{UPLOAD_URI}/files/upload_sessions/#{session_id}"
-      token = @access_token
-      begin
-        part_info, = put(
-          uri, body, process_body: false, digest: digest, content_type: 'application/octet-stream',
-                     content_range: range, success_codes: [200, 201, 202]
-        )
-      rescue HTTPClient::KeepAliveDisconnected
-        # An expired token's 401 is lost if the connection closes mid-body, so ask again without one
-        chunked_upload_get_session(session_id)
-        raise if @access_token == token
-
-        token = @access_token
-        retry
-      end
+      part_info, = put(
+        uri, body, process_body: false, digest: digest, content_type: 'application/octet-stream',
+                   content_range: range, success_codes: [200, 201, 202]
+      )
       part_info.part
     end
 
     def calculate_chunked_upload_digest(io)
+      io.rewind
       digest = Digest::SHA1.new
       while (buf = io.read(8 * 1024**2)) && buf.size.positive?
         digest.update(buf)

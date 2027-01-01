@@ -254,7 +254,13 @@ module Boxr
       return yield unless @refresh_token || @jwt_private_key
 
       token = @access_token
-      res = yield
+      begin
+        res = yield
+      rescue HTTPClient::KeepAliveDisconnected
+        # An expired token's 401 is lost if the connection closes mid-body, so ask again without one
+        res = BOX_CLIENT.get("#{USERS_URI}/me", header: { 'Authorization' => "Bearer #{token}" })
+        raise unless res.status == 401
+      end
       if res.status == 401
         auth_header = res.header['WWW-Authenticate'][0]
         if auth_header&.include?('invalid_token')

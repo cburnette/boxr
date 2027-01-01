@@ -1,6 +1,8 @@
 # Boxr
 
 [![Gem Version](https://badge.fury.io/rb/boxr.svg)](https://badge.fury.io/rb/boxr)
+[![Ruby Tests](https://github.com/cburnette/boxr/actions/workflows/ruby-tests.yml/badge.svg?branch=master)](https://github.com/cburnette/boxr/actions/workflows/ruby-tests.yml?query=branch%3Amaster)
+[![Downloads](https://img.shields.io/gem/dt/boxr.svg)](https://rubygems.org/gems/boxr)
 
 Boxr is a Ruby client library for the Box V2 Content API.  Box employees affectionately refer to one another as Boxers, hence the name of this gem.
 
